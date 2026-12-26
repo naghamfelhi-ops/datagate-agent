@@ -1,13 +1,34 @@
 import io
+import logging
+import time
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from prometheus_client import Counter, Histogram, make_asgi_app
 
+from app import observability
 from app.agent import run_agent
 
 MAX_BYTES = 5_000_000
+REQUESTS = Counter("http_requests_total", "HTTP requests", ["path", "status"])
+LATENCY = Histogram("http_request_duration_seconds", "Response time", ["path"])
+DECISIONS = Counter("datagate_decisions_total", "Agent decisions", ["decision"])
 
 app = FastAPI(title="DataGate Agent")
+observability.setup(app)
+app.mount("/metrics", make_asgi_app())
+
+
+@app.middleware("http")
+async def measure(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    route = request.scope.get("route")
+    path = getattr(route, "path", "other")
+    REQUESTS.labels(path, response.status_code).inc()
+    LATENCY.labels(path).observe(time.perf_counter() - start)
+    logging.info("%s %s -> %s", request.method, request.url.path, response.status_code)
+    return response
 
 
 @app.get("/health")
@@ -26,4 +47,6 @@ def validate(file: UploadFile):
         raise HTTPException(400, "Invalid CSV file")
     if df.empty:
         raise HTTPException(400, "Empty CSV file")
-    return run_agent(df)
+    result = run_agent(df)
+    DECISIONS.labels(result["decision"]).inc()
+    return result
