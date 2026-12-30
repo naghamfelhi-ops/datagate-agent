@@ -1,0 +1,13 @@
+groups:
+  - name: datagate
+    rules:
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.01
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Plus de 1 % de réponses 5xx"}
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{path="/validate"}[5m])) by (le)) > 5
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "p95 de /validate au-dessus de 5 s"}
