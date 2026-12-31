@@ -1,0 +1,63 @@
+name: CI-CD
+on:
+  push: {branches: [main]}
+  pull_request:
+
+jobs:
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact -v
+
+  test-sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements-dev.txt
+      - run: flake8 app tests
+      - run: pytest --cov=app --cov-fail-under=70
+      - run: bandit -r app -f txt -o bandit-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: sast-report, path: bandit-report.txt}
+
+  deploy-dast:
+    needs: [secrets-scan, test-sast]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t datagate-agent:latest .
+      - uses: helm/kind-action@v1
+        with: {cluster_name: datagate}
+      - name: Deploy to kind
+        run: |
+          kind load docker-image datagate-agent:latest --name datagate
+          kubectl create secret generic datagate-secret --from-literal=LLM_API_KEY=dummy \
+            --from-literal=LLM_BASE_URL=http://localhost:9 --from-literal=LLM_MODEL=none
+          kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
+          kubectl rollout status deployment/datagate --timeout=180s
+      - name: DAST with OWASP ZAP
+        run: |
+          kubectl port-forward service/datagate 8000:8000 &
+          sleep 5
+          mkdir zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t http://localhost:8000/openapi.json -f openapi -r zap-report.html -I
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: dast-report, path: zap/}
+      - name: Push to Docker Hub
+        if: github.ref == 'refs/heads/main'
+        env:
+          USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login -u "$USER" --password-stdin
+          for tag in latest "$GITHUB_SHA"; do
+            docker tag datagate-agent:latest "$USER/datagate-agent:$tag"
+            docker push "$USER/datagate-agent:$tag"
+          done
