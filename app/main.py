@@ -28,6 +28,8 @@ async def measure(request: Request, call_next):
     REQUESTS.labels(path, response.status_code).inc()
     LATENCY.labels(path).observe(time.perf_counter() - start)
     logging.info("%s %s -> %s", request.method, request.url.path, response.status_code)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     return response
 
 
