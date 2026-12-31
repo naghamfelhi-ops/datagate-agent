@@ -15,7 +15,8 @@ def ask_llm(prompt: str) -> dict:
     response = httpx.post(
         f"{os.environ['LLM_BASE_URL']}/chat/completions",
         headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}"},
-        json={"model": os.environ["LLM_MODEL"], "messages": [{"role": "user", "content": prompt}]},
+        json={"model": os.environ["LLM_MODEL"], "temperature": 0,
+              "messages": [{"role": "user", "content": prompt}]},
         timeout=30,
     )
     response.raise_for_status()
