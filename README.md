@@ -1,6 +1,30 @@
 # DataGate Agent
 API REST qui contrôle un fichier CSV avant son entrée dans un pipeline de données.
 
+## Fonctionnement
+1. Le LLM choisit les contrôles à partir du nombre de lignes et des types de colonnes.
+2. Les contrôles s'exécutent en Python : valeurs manquantes, doublons, anomalies (Isolation Forest).
+3. Le LLM décide : `accept`, `reject` ou `human_review`.
+
+## API
+| Route | Rôle |
+|---|---|
+| `POST /validate` | Contrôle un CSV (champ `file`, 5 000 000 octets maximum) |
+| `GET /health` | État du service |
+| `GET /metrics/` | Métriques Prometheus |
+
+Codes d'erreur de `/validate` : 400 (CSV invalide ou vide), 413 (fichier trop volumineux), 422 (fichier absent).
+
+## Tests et qualité
+    pytest --cov=app --cov-fail-under=70
+    flake8 app tests
+    bandit -r app
+
+## Confidentialité et limites
+- Les noms et types de colonnes, ainsi que les statistiques des contrôles, sont envoyés au LLM externe configuré.
+- `/validate` et `/metrics/` n'ont pas d'authentification : ne pas les exposer publiquement.
+- Le LLM peut écarter un contrôle : la décision `accept` ne garantit pas que tous ont été exécutés.
+
 ## Lancement local
     python -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
     pip install -r requirements-dev.txt
