@@ -60,4 +60,4 @@ def test_missing_values():
 def test_unknown_decision_goes_to_human(monkeypatch):
     answers = iter([{"tools": ["duplicates"]}, {"decision": "maybe"}])
     monkeypatch.setattr(agent, "ask_llm", lambda prompt: next(answers))
-    assert post("a\n1\n").json()["decision"] == "human_review" 
+    assert post("a\n1\n").json()["decision"] == "human_review"
