@@ -21,7 +21,7 @@ jobs:
       - run: flake8 app tests
       - run: pytest --cov=app --cov-fail-under=70
       - run: bandit -r app -f txt -o bandit-report.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: {name: sast-report, path: bandit-report.txt}
 
@@ -47,7 +47,7 @@ jobs:
           mkdir zap && chmod 777 zap
           docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
             zap-api-scan.py -t http://localhost:8000/openapi.json -f openapi -r zap-report.html -I
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: {name: dast-report, path: zap/}
       - name: Push to Docker Hub
